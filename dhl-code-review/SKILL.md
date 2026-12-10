@@ -46,12 +46,13 @@ git rev-parse --abbrev-ref HEAD
 git rev-parse --verify --quiet <baseline>
 git merge-base <baseline> HEAD
 git log --oneline <baseline>..HEAD
-git diff --stat <baseline>...HEAD
-git diff -U3 --find-renames <baseline>...HEAD
+git diff --stat <baseline>...HEAD -- . ':(exclude)**/src/test/**'
+git diff -U3 --find-renames <baseline>...HEAD -- . ':(exclude)**/src/test/**'
 ```
 
 - `<baseline>` 来自「调用参数」：未传时默认 `master`（不存在则 `main`），并在报告头写明实际基线。
 - `<baseline>...HEAD` 是三点 diff，只看当前分支相对共同祖先的变更。用户明确要求与基线分支最新提交对比时改用两点 `<baseline>..HEAD`，并在报告注明。
+- **排除自测文件**：Java 后端代码不扫描 `src/test/` 包下的文件（测试类、测试资源等自测代码），所有 `git diff` / `git diff --stat` 命令统一追加 `-- . ':(exclude)**/src/test/**'` pathspec 排除。被排除的测试文件不计入问题清单、不做规范检查，只在报告头「Review 对象」注明排除数量（如「另有 N 个 `src/test` 测试文件，不在本次审查范围」）。用户明确要求审查测试代码时才纳入。
 
 **作者与模块归属**（每个改动文件都要采集，供报告使用）：
 
