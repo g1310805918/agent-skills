@@ -2,7 +2,8 @@
 name: clearance-code-review
 description: >-
   Reviews the current git branch against a configurable baseline branch
-  (argument, default master with main fallback), verifies framework behavior
+  (argument, default master with main fallback), or the diff between two
+  tags (release-to-release review); verifies framework behavior
   against dependency source code, applies 阿里巴巴 Java 开发手册, DHL CN EXP IT
   研发技术规范 V1.26.1026.1 and 清关项目本地约定 (rules/local.md: 分支命名、
   MQ 统一在 clearance-base 声明、常量风格), and writes a Chinese code-review
@@ -30,34 +31,41 @@ description: >-
 
 ## 调用参数
 
-`/clearance-code-review [基线分支]`
+`/clearance-code-review [<基线分支>]` 或 `/clearance-code-review <旧Tag> <新Tag>`
 
-- 第一个可选参数：**基线分支**——与当前分支对比的目标分支。例如 `/clearance-code-review release-1.4` 即对比当前分支与 `release-1.4` 的 diff。
-- 未传参数时默认对比 `master`；仓库没有 `master` 时改用 `main`，并在报告头写明实际基线。
-- 基线分支必须先用 `git rev-parse --verify --quiet <分支>` 校验；不存在时向用户说明并终止，**不得静默换成分支名近似的其他分支**。
-- 用户在对话中说「和 xxx 分支比」时，视同传入该参数。
+支持两种模式：
+
+- **分支模式（单参数或无参数）**：对比当前分支与基线分支。
+  - `/clearance-code-review release-1.4` 即对比当前分支与 `release-1.4` 的 diff；未传参数时默认对比 `master`（仓库没有 `master` 时改用 `main`），并在报告头写明实际基线。
+  - 单参数基准优先按分支解析；分支不存在时改按 Tag 解析，解析到 Tag 同样可用，报告头注明基准类型。
+- **Tag 模式（双参数）**：对比两个 Tag 之间的发布差异。例如 `/clearance-code-review V1.4.0 V1.5.0` 即审查 `V1.4.0 → V1.5.0` 之间的全部变更；第一个参数为旧 Tag（起点），第二个为新 Tag（终点）。
+- **基准校验**：所有基准先用 `git rev-parse --verify --quiet refs/heads/<名>`（分支）或 `git rev-parse --verify --quiet refs/tags/<名>`（Tag）校验存在；不存在时向用户说明并终止，**不得静默换成名字近似的其他分支/Tag**。分支与 Tag 同名时用 `refs/` 全名消歧，并在报告头注明实际目标。Tag 模式下若参数实为分支名，先向用户确认再按相同流程执行，报告头注明实际基准类型。
+- 用户在对话中说「和 xxx 分支比」「V1.4 到 V1.5 之间的变更」「两个 tag 之间 review」时，视同传入对应参数。
 
 ## 步骤
 
 ### 1. 确定审查范围
 
 ```bash
-git rev-parse --abbrev-ref HEAD
-git rev-parse --verify --quiet <baseline>
-git merge-base <baseline> HEAD
-git log --oneline <baseline>..HEAD
-git diff --stat <baseline>...HEAD -- . ':(exclude)**/src/test/**'
-git diff -U3 --find-renames <baseline>...HEAD -- . ':(exclude)**/src/test/**'
+git rev-parse --abbrev-ref HEAD                        # 分支模式：当前分支名
+git rev-parse --verify --quiet refs/heads/<基准>       # 校验分支；Tag 用 refs/tags/<基准>
+git merge-base <起点> <终点>                            # 共同祖先，报告头使用
+git log --oneline <起点>..<终点>
+git diff --stat <diff区间> -- . ':(exclude)**/src/test/**'
+git diff -U3 --find-renames <diff区间> -- . ':(exclude)**/src/test/**'
 ```
 
-- `<baseline>` 来自「调用参数」：未传时默认 `master`（不存在则 `main`），并在报告头写明实际基线。
-- `<baseline>...HEAD` 是三点 diff，只看当前分支相对共同祖先的变更。用户明确要求与基线分支最新提交对比时改用两点 `<baseline>..HEAD`，并在报告注明。
+`<起点> / <终点> / <diff区间>` 按「调用参数」确定：
+
+- **分支模式**（默认）：起点 = 基线分支，终点 = `HEAD`。未传参数时默认 `master`（不存在则 `main`），并在报告头写明实际基线。`<diff区间>` 用三点 `<基线分支>...HEAD`，只看当前分支相对共同祖先的变更；用户明确要求与基线分支最新提交对比时改用两点 `<基线分支>..HEAD`，并在报告注明。
+- **Tag 模式**：起点 = 旧 Tag，终点 = 新 Tag。`<diff区间>` 用两点 `<旧Tag> <新Tag>`——两个发布快照的完整差异，旧 Tag 有而新 Tag 缺失的内容（回退项）同样暴露出来；`git log` 列出两 Tag 之间的提交。用户明确要求只看新 Tag 一侧变更时改用三点 `<旧Tag>...<新Tag>`，并在报告注明。Tag 模式下终点侧代码取证用 `git show <新Tag>:<路径>`，不 checkout、不切分支。
+- **术语约定**：下文（步骤 3、5）中的「基线 / `<baseline>`」在 Tag 模式下即旧 Tag（起点）；「当前工作区」在 Tag 模式下即终点侧快照。
 - **排除自测文件**：Java 后端代码不扫描 `src/test/` 包下的文件（测试类、测试资源等自测代码），所有 `git diff` / `git diff --stat` 命令统一追加 `-- . ':(exclude)**/src/test/**'` pathspec 排除。被排除的测试文件视同不存在：不计入问题清单、不做规范检查、不计入文件数与 +x/-y 统计，**报告全文（含「Review 对象」）不出现任何关于排除测试文件的说明**，报告按过滤后的 diff 正常产出。用户明确要求审查测试代码时才纳入。
 
 **作者与模块归属**（每个改动文件都要采集，供报告使用）：
 
 ```bash
-git log --no-merges --format='%an' <baseline>...HEAD -- <file>   # 文件级：本次分支内的提交作者
+git log --no-merges --format='%an' <起点>..<终点> -- <file>      # 文件级：本次范围内的提交作者
 git blame -L <起>,<止> -- <file>                                  # 行级：问题行最后修改作者
 ```
 
@@ -129,8 +137,8 @@ git blame -L <起>,<止> -- <file>                                  # 行级：�
 # 代码 Review 报告：<一句话主题>
 
 > **Review 日期**：YYYY-MM-DD<br>
-> **Review 分支**：`<branch>` → `<baseline>`（merge-base：`<sha>`）<br>
-> **Review 对象**：<commit hash + 标题>（N 个文件，+x/-y）<br>
+> **Review 范围**：分支模式 `<branch>` → `<baseline>`；Tag 模式 `<旧Tag>` → `<新Tag>`（merge-base：`<sha>`）<br>
+> **Review 对象**：<分支模式：commit hash + 标题；Tag 模式：`<旧Tag>..<新Tag>` 提交区间摘要>（N 个文件，+x/-y）<br>
 > **研发规范**：阿里巴巴 Java 开发手册；DHL CN EXP IT 研发技术规范 V1.26.1026.1；清关项目本地约定（rules/local.md）<br>
 > **框架版本**：<与本次改动相关的关键依赖及版本>
 
