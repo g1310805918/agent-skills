@@ -1,10 +1,10 @@
 ---
-name: dhl-code-review
+name: clearance-code-review
 description: >-
   Reviews the current git branch against a configurable baseline branch
   (argument, default master with main fallback), verifies framework behavior
   against dependency source code, applies 阿里巴巴 Java 开发手册, DHL CN EXP IT
-  研发技术规范 V1.26.1026.1 and 清关项目本地约定 (rules-local.md: 分支命名、
+  研发技术规范 V1.26.1026.1 and 清关项目本地约定 (rules/local.md: 分支命名、
   MQ 统一在 clearance-base 声明、常量风格), and writes a Chinese code-review
   report (阻断性问题 / 规则符合性 / 非阻断问题 P1-Pn，每条带模块名与作者 /
   确认无误设计点 / 总体结论) to the project root's code-review directory.
@@ -13,26 +13,26 @@ description: >-
   report.
 ---
 
-# DHL Code Review（报告版）
+# Clearance Code Review（报告版）
 
 审查当前分支相对指定基线分支（默认 `master`，见「调用参数」）的变更，产出中文 Review 报告并落盘到**项目根目录 `code-review/`**。
 只报告 diff 里有证据的问题；阻断性判定必须经过源码级验证，不允许凭记忆断言框架行为。
 
 本技能全程只读：不修改任何代码，不执行 `git commit` / `push` / `reset` / `checkout`，唯一的写操作是报告文件本身。
 
-规则文件与本文件同目录（全部按 ID 判定）：
+规则文件统一放在本目录 `rules/` 子目录下（全部按 ID 判定）：
 
-- [rules-alibaba.md](rules-alibaba.md)
-- [rules-dhl.md](rules-dhl.md)
-- [rules-local.md](rules-local.md)（清关项目本地约定：分支命名、RabbitMQ 统一在 clearance-base 声明、常量风格）
+- [rules/alibaba.md](rules/alibaba.md)
+- [rules/dhl.md](rules/dhl.md)
+- [rules/local.md](rules/local.md)（清关项目本地约定：分支命名、RabbitMQ 统一在 clearance-base 声明、常量风格）
 
-若本目录存在 `rules-local.md`，或仓库存在 `.dhl/code-review-rules.md`，作为补充规则读取；同一 ID 以仓库文件为准。
+若本目录存在 `rules/local.md`，或仓库存在 `.dhl/code-review-rules.md`，作为补充规则读取；同一 ID 以仓库文件为准。
 
 ## 调用参数
 
-`/dhl-code-review [基线分支]`
+`/clearance-code-review [基线分支]`
 
-- 第一个可选参数：**基线分支**——与当前分支对比的目标分支。例如 `/dhl-code-review release-1.4` 即对比当前分支与 `release-1.4` 的 diff。
+- 第一个可选参数：**基线分支**——与当前分支对比的目标分支。例如 `/clearance-code-review release-1.4` 即对比当前分支与 `release-1.4` 的 diff。
 - 未传参数时默认对比 `master`；仓库没有 `master` 时改用 `main`，并在报告头写明实际基线。
 - 基线分支必须先用 `git rev-parse --verify --quiet <分支>` 校验；不存在时向用户说明并终止，**不得静默换成分支名近似的其他分支**。
 - 用户在对话中说「和 xxx 分支比」时，视同传入该参数。
@@ -69,7 +69,7 @@ git blame -L <起>,<止> -- <file>                                  # 行级：�
 
 分类记录：配置类、工具类、数据库（SQL/Mapper/DDL）、对外接口（Controller/Feign/DTO）、消息（topic/queue/消息体）、定时任务、安全相关。后续步骤按出现的类型触发，未出现的类型不展开。
 
-出现下列类型时，额外按 [rules-local.md](rules-local.md) 的对应分组检查：
+出现下列类型时，额外按 [rules/local.md](rules/local.md) 的对应分组检查：
 
 - **消息（MQ）**：Exchange/Queue/Binding 声明是否统一放在 clearance-base `com.dhl.base.config.mq.<业务域>`，名称常量是否落在 clearance-common `constant`（LOCAL-MQ-01/02）；改 RabbitTemplate/确认回调时联动检查 clearance-task 与 clearance-sre 的 `ClearanceMqPublisherConfirmEventListener`。
 - **当前分支名**：按 LOCAL-BRANCH-01/02 检查命名 `<业务模块>/bugfix|feature/CDCP|ICCP-<工单号>-<描述>`（历史遗留分支不追溯，只影响报告头评价，不进问题清单除非用户要求）。
@@ -88,12 +88,12 @@ git blame -L <起>,<止> -- <file>                                  # 行级：�
 
 ### 4. 规范检查
 
-读取 [rules-alibaba.md](rules-alibaba.md)、[rules-dhl.md](rules-dhl.md) 与 [rules-local.md](rules-local.md)，按 ID 判定。判定纪律：
+读取 [rules/alibaba.md](rules/alibaba.md)、[rules/dhl.md](rules/dhl.md) 与 [rules/local.md](rules/local.md)，按 ID 判定。判定纪律：
 
 - 某类变更没出现，不要为该类编造「通过」条目；未触发的分组在覆盖表归总写「未触发」。
 - TSD 记载、研发运维审核、执行计划、测试报告、生产数据量：diff 无法证明的写进「未核实项」，不要升成严重。
 - 数据库类型、字符集、字段命名与阿里规约冲突时，**以 DHL 规范为准**。
-- rules-local.md 是对本仓库既有约定的归纳：LOCAL-* 与 DHL/阿里冲突时，数据库/安全类以 DHL 为准，模块位置/命名/常量风格等工程约定以 LOCAL 为准；LOCAL 规则只约束新增或本次修改的代码，**存量偏离不追溯**（各条「现状」注释已写明存量例外）。
+- rules/local.md 是对本仓库既有约定的归纳：LOCAL-* 与 DHL/阿里冲突时，数据库/安全类以 DHL 为准，模块位置/命名/常量风格等工程约定以 LOCAL 为准；LOCAL 规则只约束新增或本次修改的代码，**存量偏离不追溯**（各条「现状」注释已写明存量例外）。
 - DHL 版本下限（6.x）只在本次新增工程或修改版本号时检查；既有系统沿用原技术栈，不追溯历史版本。
 
 ### 5. 影响范围
@@ -131,7 +131,7 @@ git blame -L <起>,<止> -- <file>                                  # 行级：�
 > **Review 日期**：YYYY-MM-DD<br>
 > **Review 分支**：`<branch>` → `<baseline>`（merge-base：`<sha>`）<br>
 > **Review 对象**：<commit hash + 标题>（N 个文件，+x/-y）<br>
-> **研发规范**：阿里巴巴 Java 开发手册；DHL CN EXP IT 研发技术规范 V1.26.1026.1；清关项目本地约定（rules-local.md）<br>
+> **研发规范**：阿里巴巴 Java 开发手册；DHL CN EXP IT 研发技术规范 V1.26.1026.1；清关项目本地约定（rules/local.md）<br>
 > **框架版本**：<与本次改动相关的关键依赖及版本>
 
 ---
@@ -170,21 +170,21 @@ git blame -L <起>,<止> -- <file>                                  # 行级：�
 
 ## 三、规则符合性检查
 
-### 阿里规约（rules-alibaba.md）
+### 阿里规约（rules/alibaba.md）
 
 | ID | <span style="white-space:nowrap">级别</span> | <span style="white-space:nowrap">结果</span> | 位置 | 模块 | 作者 | 说明 |
 |----|------|------|------|------|------|------|
 
 只列触发的 ID；未触发的分组归总一行「未触发」，其位置/模块/作者写「—」。「级别」列写 严重级 / 警告级 / 提示级（未触发行写 —）；「结果」列写 触发 / 通过 / 未核实 / 未触发；本节表格**不带 Icon**（Icon 仅用于二、四、六节及验证结论）。级别、结果列及表头用 `<span style="white-space:nowrap">…</span>` 包裹，防止渲染时竖排折行。
 
-### DHL 规范（rules-dhl.md）
+### DHL 规范（rules/dhl.md）
 
 | ID | <span style="white-space:nowrap">级别</span> | <span style="white-space:nowrap">结果</span> | 位置 | 模块 | 作者 | 说明 |
 |----|------|------|------|------|------|------|
 
 同上。
 
-### 清关项目本地约定（rules-local.md）
+### 清关项目本地约定（rules/local.md）
 
 | ID | <span style="white-space:nowrap">级别</span> | <span style="white-space:nowrap">结果</span> | 位置 | 模块 | 作者 | 说明 |
 |----|------|------|------|------|------|------|

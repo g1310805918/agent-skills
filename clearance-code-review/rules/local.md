@@ -1,6 +1,6 @@
 # 清关项目（clearance-server）本地约定
 
-来源：对 clearance-server 仓库现状的归纳（2026-12-09 核对）。与 rules-alibaba.md / rules-dhl.md 冲突时，项目约定按本文件执行；更上层的数据库/安全规范仍以 rules-dhl.md 为准。
+来源：对 clearance-server 仓库现状的归纳（2026-12-09 核对）。与 rules/alibaba.md / rules/dhl.md 冲突时，项目约定按本文件执行；更上层的数据库/安全规范仍以 rules/dhl.md 为准。
 
 每条格式：`ID | 默认级别 | 检查`。括号内为归纳时的现状证据，供 Review 引用定位；引用时以仓库最新代码为准。
 
