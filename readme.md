@@ -31,6 +31,16 @@ mkdir -p <目标项目>/.claude/skills
 cp -r clearance-code-review <目标项目>/.claude/skills/
 ```
 
+### 方式 3：通过 cc-switch 从 Git 仓库安装（图形界面）
+
+[cc-switch](https://github.com/farion1231/cc-switch)（v3.7.0 及以上版本）提供 Skills 管理页面，可从 Git 仓库一键安装，适合不想手动复制目录的场景：
+
+1. **安装 cc-switch**：到 [Releases 页面](https://github.com/farion1231/cc-switch/releases) 按平台下载（支持 Windows / macOS / Linux），本机需已安装 `git` 命令（安装技能时走 `git clone`）。
+2. **打开 Skills 页面**：启动 cc-switch，顶部导航切换到「Skills」页签。
+3. **添加 Git 仓库**：点击「添加」/「从 GitHub 安装」，粘贴托管本技能的仓库地址（即 `g1310805918/agent-skills`，内部 Git 服务同理）。
+4. **一键安装**：cc-switch 会浅克隆仓库（`git clone --depth 1`），识别其中的技能并安装到 `~/.cc-switch/skills/`（个人级，与方式 1 同目录）；已安装列表中可对技能启用 / 禁用 / 删除。
+5. **确认安全提示**：从外部来源安装时 cc-switch 会提示 SKILL.md 可能包含提示注入风险——本仓库为内部技能，核对内容后继续即可。
+
 安装后**重启 Claude Code 会话**（或新开一个会话）让技能被加载，会话内输入 `/clearance-code-review` 能看到该命令即安装成功。
 
 ## 三、使用步骤
