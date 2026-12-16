@@ -1,118 +1,83 @@
 # clearance-code-review 使用说明
 
-面向清关（clearance-server）项目的 AI 代码 Review 技能：对比当前分支（或两个 Tag）与基准的 diff，按「阿里巴巴 Java 开发手册 + DHL CN EXP IT 研发技术规范 + 清关项目本地约定」逐条判定，产出中文 Review 报告（Markdown）与配套 Excel 问题清单。
+评审清关（clearance-server）项目的分支或两个发布 Tag，产出中文 Markdown 报告和 Excel 问题清单。评审采用阿里巴巴 Java 开发手册、DHL CN EXP IT 研发技术规范 V1.26.1026.1 和清关项目本地约定。
 
-## 一、目录结构
+## 安装
 
-```
-clearance-code-review/
-├── SKILL.md          # 技能入口：调用参数、审查步骤、报告与 Excel 模板、禁止事项
-└── rules/            # 规则文件（全部按 ID 判定）
-    ├── alibaba.md    # 阿里巴巴 Java 开发手册（可 diff 检查的强制项）
-    ├── dhl.md        # DHL CN EXP IT 研发技术规范 V1.26.1026.1
-    └── local.md      # 清关项目本地约定（分支命名、MQ 声明位置、常量风格等）
-```
+安装时保留整个 [clearance-code-review](clearance-code-review/) 目录。入口 [SKILL.md](clearance-code-review/SKILL.md) 会使用同目录的 `rules/`、`references/` 和 `scripts/`。根目录的 [AGENTS.md](AGENTS.md) 和 `tests/` 供技能维护者使用。
 
-## 二、安装
+### Codex
 
-### 方式 1：个人级（本机所有项目可用）
+按 [OpenAI 的技能发现规则](https://learn.chatgpt.com/docs/build-skills) 选一个位置。以下命令从本仓库根目录执行，适用于 macOS 和 Linux。
 
-把整个 `clearance-code-review/` 目录复制到个人技能目录：
+- 个人使用时可创建符号链接，仓库更新后直接使用新版本。
 
-```bash
-mkdir -p ~/.claude/skills
-cp -r clearance-code-review ~/.claude/skills/
-```
+  ```bash
+  mkdir -p "$HOME/.agents/skills"
+  ln -s "$PWD/clearance-code-review" "$HOME/.agents/skills/"
+  ```
 
-### 方式 2：项目级（仅当前项目可用，可随仓库提交给团队共用）
+- 团队共用时将完整的技能目录复制到目标仓库的 `.agents/skills/`，最终入口为 `.agents/skills/clearance-code-review/SKILL.md`。不要提交指向个人电脑的绝对路径链接。
 
-```bash
-mkdir -p <目标项目>/.claude/skills
-cp -r clearance-code-review <目标项目>/.claude/skills/
-```
+在目标项目中输入 `$clearance-code-review` 选择技能。已经有同名安装时先核对来源，避免多份副本同时生效。
 
-### 方式 3：通过 cc-switch 从 Git 仓库安装（图形界面）
+### Claude Code 和 cc-switch
 
-[cc-switch](https://github.com/farion1231/cc-switch)（v3.7.0 及以上版本）提供 Skills 管理页面，可从 Git 仓库一键安装，适合不想手动复制目录的场景：
+- 个人安装时从本仓库根目录执行以下命令。项目安装时将目标换成被审项目内的 `.claude/skills/`。
 
-1. **安装 cc-switch**：到 [Releases 页面](https://github.com/farion1231/cc-switch/releases) 按平台下载（支持 Windows / macOS / Linux），本机需已安装 `git` 命令（安装技能时走 `git clone`）。
-2. **打开 Skills 页面**：启动 cc-switch，顶部导航切换到「Skills」页签。
-3. **添加 Git 仓库**：点击「添加」/「从 GitHub 安装」，粘贴托管本技能的仓库地址（即 `g1310805918/agent-skills`，内部 Git 服务同理）。
-4. **一键安装**：cc-switch 会浅克隆仓库（`git clone --depth 1`），识别其中的技能并安装到 `~/.cc-switch/skills/`（个人级，与方式 1 同目录）；已安装列表中可对技能启用 / 禁用 / 删除。
-5. **确认安全提示**：从外部来源安装时 cc-switch 会提示 SKILL.md 可能包含提示注入风险——本仓库为内部技能，核对内容后继续即可。
+  ```bash
+  mkdir -p "$HOME/.claude/skills"
+  cp -R clearance-code-review "$HOME/.claude/skills/"
+  ```
 
-安装后**重启 Claude Code 会话**（或新开一个会话）让技能被加载，会话内输入 `/clearance-code-review` 能看到该命令即安装成功。
+- 通过 [cc-switch](https://github.com/farion1231/cc-switch) 安装时，在 Skills 页面添加 Git 仓库 `g1310805918/agent-skills` 或团队维护的内部地址。核对来源和脚本，再安装 `clearance-code-review` 并为目标客户端启用。仓库未发布的本地修改不会自动更新到从远端安装的副本。
 
-## 三、使用步骤
+在被审项目新开 Claude Code 会话，输入 `/clearance-code-review`。
 
-1. **打开目标代码仓库**：在要审查的 Java 项目根目录启动 Claude Code（技能里所有 `git` / 编译 / grep 操作都作用在当前工作目录）。
-2. **确认基准存在**：要对比的分支或 Tag 必须真实存在（技能会先校验，不存在会终止并提示，不会静默换分支）。
-3. **调用技能**，三选一：
+## 使用
 
-   | 调用方式 | 说明 |
-   |---|---|
-   | `/clearance-code-review` | 默认对比当前分支 vs `master`（无 `master` 时用 `main`） |
-   | `/clearance-code-review release-1.4` | 分支模式：对比当前分支 vs 指定基线分支（基线也可以是 Tag） |
-   | `/clearance-code-review V1.4.0 V1.5.0` | Tag 模式：对比两个 Tag 之间的发布差异（第一个为旧 Tag，第二个为新 Tag） |
+先确保本地有需要的 Git 引用。在**被审仓库**中调用技能。下表使用 Codex 语法，Claude Code 将开头的 `$` 换为 `/`。
 
-   口语方式同样生效，例如「和 release-1.4 比一下」「review V1.4.0 到 V1.5.0 之间的变更」。
-4. **等待审查完成**：技能全程只读（不改代码、不做 git 写操作），期间会自动完成 diff 扫描、依赖源码验证、调用链追踪、项目编译（Gradle / Maven 自动识别）。
-5. **查收产出物**：审查结束后对话中会给出两个文件的完整路径，都在目标项目根目录下：
+| 请求 | 审查范围 |
+|---|---|
+| `$clearance-code-review` | 当前分支相对本地 master 的新增变更。没有 master 时用本地 main |
+| `$clearance-code-review release-1.4` | 从指定基准与 HEAD 的共同祖先到 HEAD。单参数可传分支或 Tag |
+| `$clearance-code-review V1.4.0 V1.5.0` | 两个发布快照的完整差异，包括回退和删除 |
+| `$clearance-code-review 和 origin/main 最新提交直接比较，包含测试代码` | 直接比较本地远程跟踪分支与 HEAD，并纳入测试 |
 
-   ```
-   code-review/<yyyy-MM-dd>/
-   ├── code-review-<分支名>-V1.md     # 完整中文 Review 报告
-   └── code-review-<分支名>-V1.xlsx   # 配套 Excel 问题清单（发给研发反馈用）
-   ```
+- 单个基准优先匹配本地分支，同名 Tag 可以用 `refs/tags/名称` 指定。双参数默认都按 Tag 解析。引用不存在时会提示，不会自动拉取、切换或猜测分支。
+- 审查已提交的快照。默认不统计仓库根部和子模块的 `src/test/`。需要时可明确要求包含测试，或要求「仅做规范检查」。
+- 完整评审在独立临时目录编译终点快照，按项目使用 Gradle 或 Maven，不运行测试。若编译失败，使用差异左侧快照对照。只有证据表明失败由本次变更引起才判为阻断。
+- 技能不改被审源码、索引或分支。报告写入被审仓库根目录，编译可能使用本机依赖缓存。只在可信项目中运行构建。
 
-## 四、产出物说明
+## 产物
 
-### Markdown 报告
-
-包含：变更概述（模块 / 作者 / AS-IS → TO-BE）、验证结论（🔴 阻断 / ✅ 通过 / ❓ 未核实，均附可复现证据）、规则符合性检查（阿里 / DHL / 本地约定逐 ID 判定）、非阻断问题清单（🟡 警告 / 🟢 提示）、确认无误的设计点、总体结论。
-
-结论只有三种：**通过 / 有条件通过 / 不通过**（存在阻断项即不通过）。
-
-### Excel 问题清单
-
-单个 sheet「问题清单」，10 列：问题编号、严重级别、维度、问题标题、文件、方法与行号、提交定位（git blame）、负责人、反馈状态、反馈说明。
-
-- **严重级别**：🔴 阻断 → 高危（HIGH）、🟡 警告 → 中危（MEDIUM）、🟢/⚪ 提示 → 低危（LOW）。
-- **反馈状态列已做下拉**，可选值固定四个：`待反馈 / 已修复 / 接受风险 / 误报`；初次生成统一为「待反馈」，研发逐条认领后回填。
-- 已带冻结窗格、全表筛选，可直接作为二次审核的跟踪台账。
-
-### 版本规则（不覆盖历史）
-
-同一天对同一分支重复审查时，版本号自动递增，产出新文件、不覆盖旧版：
-
-```
-code-review/2026-12-11/
-├── code-review-D类申报-feature-CDCP-1234-V1.md / .xlsx   # 第一次
-└── code-review-D类申报-feature-CDCP-1234-V2.md / .xlsx   # 第二次（修改后重扫）
+```text
+code-review/YYYY-MM-DD/
+├── code-review-D类申报-feature-CDCP-1234-V1.md
+├── code-review-D类申报-feature-CDCP-1234-V1.xlsx
+├── code-review-V1.4.0-to-V1.5.0-V1.md
+└── code-review-V1.4.0-to-V1.5.0-V1.xlsx
 ```
 
-## 五、审查范围约定
+分支名中的斜杠替换为短横线。同一天重复评审同一对象时，取已有两种文件的最高版本号加一。历史报告和反馈保留。
 
-- **自动排除自测代码**：`src/test/` 包下的文件不扫描、不计问题、不计文件数，报告中也无相关说明；如需审查测试代码，在对话中明确说明。
-- **强制编译验证**：Gradle 项目（`./gradlew compileJava`）与 Maven 项目（`mvn compile`）自动区分，编译结论写入报告；确认由本次改动导致的编译失败判定为 🔴 阻断。
-- **作者归属**：文件级取分支内提交作者，问题级取 `git blame` 行级作者；无法判定的写「未核实」。
+- **Markdown 报告**包含变更前后对照、验证结论、规则符合性、非阻断问题、已确认设计和总体结论。存在阻断则不通过，仅有警告或警告加提示则有条件通过，其余通过。未核实项单列，需结合验证缺口判断是否合并。
+- **Excel 问题清单**按同一套问题编号汇总阻断、警告和提示，分别标为高危、中危和低危。十列包含问题编号、严重级别、维度、问题标题、文件、方法与行号、提交定位、负责人、反馈状态、反馈说明。反馈状态默认为「待反馈」，可改为「已修复」「接受风险」「误报」。支持筛选和冻结窗格。没有问题时保留表头。
 
-## 六、自定义补充规则
+完整格式见[报告模板](clearance-code-review/references/report.md)，取证方法见[验证说明](clearance-code-review/references/verification.md)。
 
-在**被审查的项目仓库**根目录放一个 `.dhl/code-review-rules.md`，技能会将其作为补充规则读取；规则 ID 与内置规则相同时，以仓库文件为准。格式参考 `rules/*.md`：每行一条 `ID | 级别 | 检查内容`。
+## 自定义规则
 
-## 七、环境要求
+在被审项目中提交 `.dhl/code-review-rules.md`，按 [rules/](clearance-code-review/rules/) 的 `- ID | 默认级别 | 检查内容` 格式编写。评审读取终点提交中的文件，同 ID 覆盖对应条目，其余追加。内置规则按来源维护在[阿里](clearance-code-review/rules/alibaba.md)、[DHL](clearance-code-review/rules/dhl.md)和[本地约定](clearance-code-review/rules/local.md)中。
 
-| 依赖 | 用途 | 缺失影响 |
-|---|---|---|
-| Claude Code | 运行技能 | — |
-| git | diff、blame、Tag/分支校验 | 无法审查 |
-| JDK + Gradle/Maven（与项目一致） | 强制编译验证 | 编译项写「因环境未执行」 |
-| python3 + openpyxl | 生成 Excel 问题清单 | 只产出 Markdown 报告 |
+## 环境和排查
 
-## 八、常见问题
+| 依赖 | 用途与缺失时的处理 |
+|---|---|
+| Git | 解析引用、比较快照、定位作者。缺少引用时先核实本地分支和 Tag 名 |
+| 项目匹配的 JDK 与 Gradle 或 Maven | 优先使用项目 wrapper。工具链或依赖不可用时记录未核实原因 |
+| Python 3.9+ | 执行范围和报告脚本。缺失时手动核对范围并生成 Markdown |
+| openpyxl | 生成 Excel。可在选定的 Python 环境执行 `python3 -m pip install openpyxl`。缺失时保留 Markdown 并提示原因 |
 
-- **提示基准分支不存在**：确认分支/Tag 名拼写正确；本地没有该分支时先 `git fetch`。技能不会用名字近似的分支替代。
-- **审查很慢**：深度验证（依赖源码反编译、全仓调用链、编译）耗时属正常；只关心规范符合性时可在对话中说明，跳过深度验证项。
-- **报告里没有 Excel**：本机缺 python3 或 openpyxl（`pip3 install openpyxl` 后重试）。
-- **改了规则不生效**：确认补充规则放在**被审查仓库**根目录的 `.dhl/code-review-rules.md`（不是技能目录）；规则 ID 与内置规则相同才会覆盖对应判定，其余是追加。`SKILL.md` 与 `rules/*.md` 的修改在下次调用时自动生效，无需重启。
+若修改未生效，检查实际加载的技能路径及被审终点的补充规则。复制安装的版本需同步整个目录。维护者可按 [AGENTS.md](AGENTS.md) 在临时 Git 仓库中运行回归测试。

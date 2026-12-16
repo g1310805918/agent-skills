@@ -1,8 +1,8 @@
 # 清关项目（clearance-server）本地约定
 
-来源：对 clearance-server 仓库现状的归纳（2026-12-09 核对）。与 rules/alibaba.md / rules/dhl.md 冲突时，项目约定按本文件执行；更上层的数据库/安全规范仍以 rules/dhl.md 为准。
+来源：对 clearance-server 仓库现状的归纳（2026-12-09 核对）。模块位置、命名和常量风格按本文件执行。数据库、安全和隐私要求以 [DHL 规范](dhl.md) 为准。
 
-每条格式：`ID | 默认级别 | 检查`。括号内为归纳时的现状证据，供 Review 引用定位；引用时以仓库最新代码为准。
+每条格式：`ID | 默认级别 | 检查`。括号内为归纳时的现状证据，仅用作查找线索。核实具体文件、行为与行号时以被审终点快照为准。
 
 ## 1 分支命名
 
@@ -34,14 +34,14 @@
 
 ## 6 Feign 降级
 
-- LOCAL-FEIGN-01 | 警告 | FeignClient 降级统一 `fallbackFactory = XxFallback.class`（实现 `FallbackFactory<T>`），在 `create(Throwable cause)` 中统一取堆栈，各方法熔断日志必须带「入参 JSON + 异常堆栈」并返回该接口约定的 error 响应；新增客户端禁止使用裸 `fallback =`（无 cause，熔断时无法排障）。（现状：全仓 fallbackFactory 85 处 vs fallback 32 处存量；ICCP-25584 已将 file-ib 的 DataCenterIn/DataCenterOut/ImageFactory 三个客户端全部迁移 fallbackFactory。）
+- LOCAL-FEIGN-01 | 警告 | FeignClient 降级统一使用 `fallbackFactory = XxFallback.class`（实现 `FallbackFactory<T>`），在 `create(Throwable cause)` 中统一取堆栈。各方法记录入参 JSON 和异常堆栈，按 DHL-8.5 对两者脱敏，返回接口约定的 error 响应。新增客户端禁止使用裸 `fallback =`，否则无法取得 cause 排障。（现状：全仓 fallbackFactory 85 处 vs fallback 32 处存量；ICCP-25584 已将 file-ib 的 DataCenterIn/DataCenterOut/ImageFactory 三个客户端全部迁移 fallbackFactory。）
 
 ## 7 批量 SQL 分批
 
-- LOCAL-BATCH-01 | 严重 | 使用 `JavaUtil.pageForEach` / `pageForEachReturn` 分批执行 SQL 时，批次大小必须满足 `批大小 × 单条 SQL 占位符参数数 ≤ 2100`（SQL Server 单语句参数上限），不满足即运行时报「The incoming request has too many parameters」：单占位符（单列 IN / DELETE IN / UPDATE IN）用 `JavaUtil.TWO_THOUSAND`；多列 INSERT / 多参 UPDATE 按 `2100 ÷ 每行参数数` 向下取整并留余量（每行 7 参 → ≤200，每行 20+ 参 → ≤50），并在调用处注释写明「每行参数数 × 批次 = 参数预算」；修改批量 Mapper XML 增删列时必须同步复核所有调用方的批大小——XML 加列而批大小未缩小同样命中本条。（现状：全仓 1424 处调用，批次值随 SQL 参数数递减——单占位符用 `JavaUtil.TWO_THOUSAND`/`SystemConstant.THOUSAND`，多列 `file_document` insertBatch 用 50、file-ib `insertBatchResult`（7 参/行）用 200；`archive-live` 与 `clearance-assignment` 存有 6 处「不存在 maximum of 2100 parameters」踩坑注释。）
+- LOCAL-BATCH-01 | 严重 | 使用 `JavaUtil.pageForEach` / `pageForEachReturn` 分批执行 SQL 时，按 DHL-7.6 核对单条语句的最大绑定参数数。每行参数数相同时，`批大小 × 每行绑定参数数 + 语句固定绑定参数数 ≤ 2100`。动态 SQL 按实际可达的最大组合核算。单列 IN 等在预算允许时用 `JavaUtil.TWO_THOUSAND`。多列 INSERT / 多参 UPDATE 按 `(2100 - 固定参数数) ÷ 每行参数数` 向下取整并留余量，同时遵守既有批次约定（每行 7 参用 ≤200，每行 20 参及以上用 ≤50）。在调用处注释写明参数预算，修改批量 Mapper XML 时复核所有调用方。（现状：全仓 1424 处调用，批次值随 SQL 参数数递减——单占位符用 `JavaUtil.TWO_THOUSAND`/`SystemConstant.THOUSAND`，多列 `file_document` insertBatch 用 50、file-ib `insertBatchResult`（7 参/行）用 200；`archive-live` 与 `clearance-assignment` 存有 6 处「不存在 maximum of 2100 parameters」踩坑注释。）
 
 ## 8 开放接口排序
 
 - LOCAL-SORT-01 | 警告 | 开放前端的列表查询接口，排序参数统一用 `com.dhl.common.model.QuerySort`（`field` 前端字段名、`isAsc` 1 升序/0 降序）接收；实体可排序字段标注 `com.dhl.common.sort.TableField`（`tableField` 数据库列名、`tableAlias` 表前缀、`defaultOrder` + `defaultOrderIndex` 声明默认排序、`isOrder=false` 排除排序）；服务层经 `com.dhl.common.sort.SqlOrder.SqlFieldMap#getOrderStr(sort, Entity.class)` 由注解白名单映射生成 ORDER BY 片段后传给 Mapper（XML `ORDER BY ${sortField}`）；禁止把前端传入的字段名不经映射直接拼接进 SQL，禁止再新建模块级 sort 副本。（现状：clearance-common `com.dhl.common.sort` 为唯一实现，调用方 12 处分布在 common/data-process/file-client/file-ib/base-ib；file-ib 本地副本已在 ICCP-25584 删除迁移 common，`clearance-file-client-ib/.../file/client/sort` 残留 1 份旧副本不追溯，新代码不延续。）
-- LOCAL-SORT-02 | 警告 | `getOrderStr` 对映射表未命中的 field 会拼出字面 `null`（`SqlOrder.java:26-41` `fieldMap.get` 返回 null 直接 append → `ORDER BY null` SQL 异常）：实体删除/重命名 @TableField 字段时，必须同步处理前端可传的旧排序字段——在 queryList 中转换为新的映射字段（如 awbNo → awbNoMin/awbNoMax），或保留映射；条件允许时优先修复 `getOrderStr` 对未命中的行为（跳过或抛业务异常），不要带病输出。（现状：ICCP-25584 中 FileBatchUpload 移除 gtwId/splitAwbNo 注解后未处理对应排序字段，属本条警示场景。）
+- LOCAL-SORT-02 | 警告 | 实体删除或重命名 `@TableField` 字段时，核对终点的 `getOrderStr` 如何处理未命中的 field，并追踪前端仍可传入的旧排序字段。保留旧映射或在 queryList 中转换为新字段（如 awbNo → awbNoMin/awbNoMax）。若仍会生成 `ORDER BY null`，建议跳过无效字段或抛业务异常。（历史线索见 `SqlOrder.java:26-41`，ICCP-25584 中 FileBatchUpload 移除 gtwId/splitAwbNo 注解后未处理对应排序字段。）
 

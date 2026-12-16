@@ -1,6 +1,6 @@
 # 阿里巴巴 Java 开发手册
 
-来源：《阿里巴巴 Java 开发手册》。这里只保留能在 diff 上检查的强制项。数据库类型、字符集、表字段命名以 [rules/dhl.md](rules/dhl.md) 为准。
+来源：《阿里巴巴 Java 开发手册》。这里只保留能在 diff 上检查的强制项。数据库类型、字符集、表字段命名以 [DHL 规范](dhl.md) 为准。
 
 每条格式：`ID | 默认级别 | 检查`。
 
@@ -13,7 +13,7 @@
 
 ## 对象与数值
 
-- ALI-OOP-01 | 严重 | 包装类型比较使用 `equals`。禁止用 `==` 比较 `Integer`、`Long`、`Double`。
+- ALI-OOP-01 | 严重 | 禁止用 `==` 比较两个包装对象的值。整数包装类型用 `equals` 或 `Objects.equals`，浮点数按 ALI-OOP-02 处理。判空和已拆箱的基本类型比较不属于对象引用比较。
 - ALI-OOP-02 | 严重 | 浮点数禁止用 `==` 或 `equals` 判断相等。金额以 DHL 的 `decimal` 为准。
 - ALI-DATE-01 | 警告 | 年份格式用 `yyyy`，不用 `YYYY`。禁止在多线程共享 `SimpleDateFormat`。
 
@@ -24,7 +24,7 @@
 - ALI-COLL-03 | 提示 | 判空用 `isEmpty()`，不比较 `size() == 0`。
 - ALI-CONC-01 | 严重 | 禁止用 `Executors` 创建线程池。显式使用 `ThreadPoolExecutor`，并命名线程。
 - ALI-CONC-02 | 严重 | 线程池里使用的 `ThreadLocal` 必须在 `finally` 中 `remove`。
-- ALI-CONC-03 | 警告 | 锁、线程池、`SimpleDateFormat` 不要在方法里反复新建后不关闭。
+- ALI-CONC-03 | 警告 | 避免在方法中反复创建锁、线程池和 `SimpleDateFormat`。分别核实共享锁的作用域、线程池的关闭路径和日期格式化器的复用安全性。
 
 ## 控制语句与异常
 
