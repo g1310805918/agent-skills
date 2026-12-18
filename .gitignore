@@ -27,3 +27,4 @@ replay_pid*
 # Python verification and local dependencies
 __pycache__/
 .venv/
+tests

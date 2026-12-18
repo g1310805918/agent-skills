@@ -10,7 +10,29 @@
 
 本技能在 Codex 中仅手动调用。[agents/openai.yaml](clearance-code-review/agents/openai.yaml) 随技能分发，已设置 `allow_implicit_invocation: false`，团队成员无需单独配置。输入「按清关规范审查 V1 到 V2」不会自动启用技能。要使用它，请输入 `$clearance-code-review V1 V2`。
 
-按 [OpenAI 的技能发现规则](https://learn.chatgpt.com/docs/build-skills) 选一个位置。以下命令从本仓库根目录执行，适用于 macOS 和 Linux。
+按 [OpenAI 的技能发现规则](https://learn.chatgpt.com/docs/build-skills) 只选一种安装方式。以下命令均从本仓库根目录执行。
+
+#### 个人安装并自动更新（macOS、原生 Windows）
+
+每位成员可以单独设置检查间隔。**首次安装默认每 60 分钟检查一次**。重装时省略 `--interval` 会保留原来的个人设置。下表前两行任选一行安装。
+
+| 操作 | macOS | Windows PowerShell |
+|---|---|---|
+| 默认安装 | `python3 tools/install.py clearance-code-review` | `py -3 tools/install.py clearance-code-review` |
+| 安装时指定每 30 分钟 | `python3 tools/install.py clearance-code-review --interval 30m` | `py -3 tools/install.py clearance-code-review --interval 30m` |
+| 改为每 2 小时 | `python3 tools/schedule.py --interval 2h` | `py -3 tools/schedule.py --interval 2h` |
+| 查看任务、间隔、上次成功检查时间、版本和最近日志 | `python3 tools/status.py` | `py -3 tools/status.py` |
+| 立即检查更新 | `python3 tools/update.py` | `py -3 tools/update.py` |
+| 取消定时任务，保留技能和日志 | `python3 tools/uninstall.py` | `py -3 tools/uninstall.py` |
+
+`--interval` 接受正整数，可带 `m`（分钟）、`h`（小时）或 `d`（天），省略单位按分钟计。范围为 1 分钟至 31 天。例如 `90` 表示每 90 分钟，`1d` 表示每 24 小时。用 `schedule.py` 修改后立即重新注册同一任务，无需联网或重装。恢复默认间隔用 `--interval 1h`。间隔只影响检查更新的时间，评审仍须手动调用。
+
+- 安装需要 Git、Python 3.9+、注册个人定时任务的权限，以及无需交互即可读取 GitHub 的网络和凭据。安装器立即同步 [g1310805918/agent-skills 的 main 分支](https://github.com/g1310805918/agent-skills/tree/main/clearance-code-review) 中的 `clearance-code-review/` 到 `~/.agents/skills/clearance-code-review/`。只在信任该分支时启用。不会切换或拉取开发工作区。
+- 已有内容相同的独立副本可直接启用。遇到符号链接、不同的旧副本或安装后的本地改动，工具会停止覆盖。请先备份个人改动，首次安装时将冲突副本移出技能目录。安装后如需重建副本，先取消定时任务，备份并移出旧版后再安装。远端文件缺失或无法确认仅手动调用策略时保留旧版。
+- 定时任务使用安装时的 Python 和 Git，将更新脚本、个人配置、同步记录和 `update.log` 保存在 `~/.agent-skills/clearance-code-review/`（Windows 下 `~` 表示用户主目录）。更换解释器或升级更新工具时重新运行安装命令。只改配置文件不会重新注册任务。
+- macOS 使用 `~/Library/LaunchAgents/com.g1310805918.agent-skills.update.plist`，可用 `launchctl print "gui/$(id -u)/com.g1310805918.agent-skills.update"` 查看。Windows 在任务计划程序库中按 `AgentSkills-AutoUpdate-<用户 SID>` 查找。任务按当前用户登录会话运行，休眠、关机或断网可能延后更新。
+
+#### 手动安装
 
 - 个人使用时可创建符号链接，仓库更新后直接使用新版本。
 
