@@ -29,6 +29,11 @@ class PackageTest(unittest.TestCase):
         self.assertEqual(meta["name"], SKILL.name)
         self.assertTrue(meta["description"].strip() and body.strip())
 
+    @unittest.skipUnless(yaml, "requires PyYAML")
+    def test_codex_requires_explicit_invocation(self):
+        config = yaml.safe_load((SKILL / "agents" / "openai.yaml").read_text(encoding="utf-8"))
+        self.assertIs(config["policy"]["allow_implicit_invocation"], False)
+
     def test_local_references_resolve_within_skill(self):
         for doc in SKILL.rglob("*.md"):
             for link in re.findall(r"\]\(([^)#]+)", doc.read_text(encoding="utf-8")):

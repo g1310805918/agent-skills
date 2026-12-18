@@ -8,6 +8,8 @@
 
 ### Codex
 
+本技能在 Codex 中仅手动调用。[agents/openai.yaml](clearance-code-review/agents/openai.yaml) 随技能分发，已设置 `allow_implicit_invocation: false`，团队成员无需单独配置。输入「按清关规范审查 V1 到 V2」不会自动启用技能。要使用它，请输入 `$clearance-code-review V1 V2`。
+
 按 [OpenAI 的技能发现规则](https://learn.chatgpt.com/docs/build-skills) 选一个位置。以下命令从本仓库根目录执行，适用于 macOS 和 Linux。
 
 - 个人使用时可创建符号链接，仓库更新后直接使用新版本。
@@ -17,9 +19,9 @@
   ln -s "$PWD/clearance-code-review" "$HOME/.agents/skills/"
   ```
 
-- 团队共用时将完整的技能目录复制到目标仓库的 `.agents/skills/`，最终入口为 `.agents/skills/clearance-code-review/SKILL.md`。不要提交指向个人电脑的绝对路径链接。
+- 团队共用时将完整的 `clearance-code-review/` 目录复制到目标仓库的 `.agents/skills/` 下，连同 `agents/openai.yaml` 一起提交。成员拉取后即可在该项目中使用。不要提交指向个人电脑的绝对路径链接。
 
-在目标项目中输入 `$clearance-code-review` 选择技能。已经有同名安装时先核对来源，避免多份副本同时生效。
+已复制安装旧版的成员需更新整个技能目录。若项目和个人目录中都有同名技能，请核对来源，避免旧副本仍可自动触发。
 
 ### Claude Code 和 cc-switch
 
